@@ -1,13 +1,9 @@
--- =====================================================================
 --FASE 5
--- =====================================================================
-
 SET search_path TO inventario, public;
+-- RUTINA 1: 
+DROP FUNCTION IF EXISTS inventario.sp_procesar_venta(integer, jsonb);
 
--- ---------------------------------------------------------------------
--- RUTINA 1: PROCESAMIENTO DE VENTA Y DESPACHO (CHECKOUT)
--- ---------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION inventario.sp_procesar_venta(p_almacen_id integer, p_items jsonb)
+CREATE OR REPLACE FUNCTION inventario.sp_procesar_venta(p_almacen_id integer, p_productos integer[], p_cantidades integer[])
 RETURNS integer
 LANGUAGE plpgsql
 SET search_path = inventario, pg_temp
@@ -25,8 +21,12 @@ BEGIN
     IF p_almacen_id IS NULL THEN
         RAISE EXCEPTION 'El almacén es obligatorio. Operación cancelada.';
     END IF;
-    IF p_items IS NULL OR jsonb_typeof(p_items) <> 'array' OR jsonb_array_length(p_items) = 0 THEN
-        RAISE EXCEPTION 'El pedido debe incluir al menos un producto: [{"producto_id": n, "cantidad": n}]. Operación cancelada.';
+    IF p_productos IS NULL OR p_cantidades IS NULL OR COALESCE(array_length(p_productos, 1), 0) = 0 THEN
+        RAISE EXCEPTION 'El pedido debe incluir al menos un producto (arreglos de productos y cantidades). Operación cancelada.';
+    END IF;
+    IF array_length(p_productos, 1) <> COALESCE(array_length(p_cantidades, 1), 0) THEN
+        RAISE EXCEPTION 'Los arreglos de productos (%) y de cantidades (%) deben tener el mismo tamaño. Operación cancelada.',
+            array_length(p_productos, 1), COALESCE(array_length(p_cantidades, 1), 0);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM almacen WHERE almacen_id = p_almacen_id) THEN
         RAISE EXCEPTION 'El almacén % no existe. Operación cancelada.', p_almacen_id;
@@ -35,14 +35,14 @@ BEGIN
         RAISE EXCEPTION 'El usuario % no tiene asignado el almacén %. Operación cancelada.', current_user, p_almacen_id
             USING ERRCODE = '42501';
     END IF;
-    IF EXISTS (SELECT 1 FROM jsonb_to_recordset(p_items) AS x(producto_id integer, cantidad integer)
+    IF EXISTS (SELECT 1 FROM unnest(p_productos, p_cantidades) AS x(producto_id, cantidad)
                WHERE x.producto_id IS NULL OR x.cantidad IS NULL OR x.cantidad <= 0) THEN
-        RAISE EXCEPTION 'Cada línea del pedido requiere producto_id y una cantidad entera mayor que cero. Operación cancelada.';
+        RAISE EXCEPTION 'Cada línea del pedido requiere un producto y una cantidad entera mayor que cero. Operación cancelada.';
     END IF;
     SELECT array_agg(t.producto_id ORDER BY t.producto_id), array_agg(t.cantidad ORDER BY t.producto_id)
       INTO v_prod, v_cant
       FROM (SELECT x.producto_id, sum(x.cantidad)::integer AS cantidad
-              FROM jsonb_to_recordset(p_items) AS x(producto_id integer, cantidad integer)
+              FROM unnest(p_productos, p_cantidades) AS x(producto_id, cantidad)
              GROUP BY x.producto_id) t;
     v_n := array_length(v_prod, 1);
     -- PASO 1: validación previa de stock (bloquea cada fila en orden de producto)
@@ -87,11 +87,9 @@ BEGIN
 END
 $fn$;
 
-COMMENT ON FUNCTION inventario.sp_procesar_venta(integer, jsonb) IS 'Rutina 1: venta multi-producto atómica (valida stock, cabecera, detalle, descuento y movimientos SALIDA)';
+COMMENT ON FUNCTION inventario.sp_procesar_venta(integer, integer[], integer[]) IS 'Rutina 1: venta multi-producto atómica (valida stock, cabecera, detalle, descuento y movimientos SALIDA)';
 
--- ---------------------------------------------------------------------
 -- RUTINA 2: TRANSFERENCIA DE INVENTARIO ENTRE ALMACENES
--- ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION inventario.sp_transferir_inventario(
     p_almacen_origen integer, p_almacen_destino integer, p_producto_id integer, p_cantidad integer)
 RETURNS integer
@@ -182,3 +180,4 @@ CROSS JOIN pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'inventario' AND p.proname IN ('sp_procesar_venta', 'sp_transferir_inventario')
 ORDER BY rutina, r.rol;
+
