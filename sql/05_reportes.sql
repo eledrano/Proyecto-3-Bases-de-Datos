@@ -6,7 +6,7 @@ SET search_path TO inventario;
 DROP FUNCTION IF EXISTS inventario.sp_reporte_valoracion_reabastecimiento(INT, NUMERIC);
 
 CREATE FUNCTION inventario.sp_reporte_valoracion_reabastecimiento(
-    p_almacen_idm INT DEFAULT NULL, --- almacén que se revisa
+    p_almacen_id INT DEFAULT NULL, --- almacén que se revisa
     p_margen_alerta NUMERIC(5,2) DEFAULT 0 --- porcentaje de riesgo de stock
 )
 RETURNS TABLE (
