@@ -3,7 +3,7 @@ SET search_path TO inventario, public;
 RESET ROLE;
 SET ROLE usr_auditor;
 
---- El auditor no realiza inserciones
+--- Prueba 11: El auditor no realiza inserciones
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 11 | rol: auditor | INSERT directo en producto'; END $$;
 
 DO $$
@@ -15,19 +15,19 @@ EXCEPTION WHEN insufficient_privilege THEN
     RAISE NOTICE 'Resultado esperado: ERROR: %', SQLERRM;
 END $$;
 
---- El auditor consulta historial de movimientos
+--- Prueba 12: El auditor consulta historial de movimientos
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 12 | rol: auditor | consulta de movimiento_inventario'; END $$;
-
 SELECT movimiento_id, almacen_id, producto_id, tipo, cantidad, fecha
 FROM inventario.movimiento_inventario
 ORDER BY fecha, movimiento_id
 LIMIT 10;
 
---- El auditor ejecuta el reporte de rotación
+--- Prueba 13: El auditor ejecuta el reporte de rotación
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 13 | rol: auditor | sp_reporte_rotacion_inventario(2026-01-01, 2026-03-31, 2)'; END $$;
 SELECT * FROM inventario.sp_reporte_rotacion_inventario('2026-01-01'::DATE, '2026-03-31'::DATE, 2);
---- Fallo en las fechas indicadas
+--- Prueba 14: Fallo en las fechas indicadas
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 14 | rol: auditor | sp_reporte_rotacion_inventario(2026-05-01, 2026-01-01, NULL)'; END $$;
+
 DO $$
 DECLARE
     v_ctx TEXT;
@@ -40,12 +40,13 @@ EXCEPTION WHEN OTHERS THEN
     RAISE NOTICE 'CONTEXT: %', v_ctx;
 END $$;
 
---- El auditor no ejecuta rutinas y transferencias
+--- Prueba 15: El auditor no ejecuta rutinas y transferencias
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 15 | rol: auditor | sp_procesar_venta y sp_transferir_inventario'; END $$;
+
 DO $$
 BEGIN
     BEGIN
-        PERFORM inventario.sp_procesar_venta(1, ARRAY[1], ARRAY[1]);
+        PERFORM inventario.sp_procesar_venta(1, '[{"producto_id": 1, "cantidad": 1}]'::jsonb);
         RAISE NOTICE 'FALLO DE LA PRUEBA: el auditor ejecutó sp_procesar_venta';
     EXCEPTION WHEN insufficient_privilege THEN
         RAISE NOTICE 'Resultado esperado (venta): ERROR: %', SQLERRM;

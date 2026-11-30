@@ -2,7 +2,7 @@
 
 SET search_path TO inventario, public;
 
---- Controles generales del administrador
+--- Prueba 1: Controles generales del administrador
 RESET ROLE;
 SET ROLE db_admin;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 1 | rol: db_admin | control total de estructura, usuarios y reportes'; END $$;
@@ -23,7 +23,7 @@ SELECT * FROM inventario.sp_reporte_valoracion_reabastecimiento(NULL, 10.0);
 SELECT * FROM inventario.sp_reporte_rotacion_inventario('2026-01-01'::DATE, '2026-03-31'::DATE, 2);
 RESET ROLE;
 
---- Prueba del inventory_manager al administrar usuarios
+--- Prueba 2: El inventory_manager al administrar usuarios
 SET ROLE usr_gestor_central;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 2 | rol: inventory_manager | intento de crear un rol y de modificar el esquema'; END $$;
 
@@ -44,7 +44,7 @@ BEGIN
 END $$;
 RESET ROLE;
 
---- Prueba de venta que supera stock
+--- Prueba 3: Venta que supera stock
 SET ROLE db_admin;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 3 | rol: db_admin | venta de 9999 unidades de ELE-101 en el Almacén 1 (stock insuficiente)'; END $$;
 
@@ -59,7 +59,7 @@ BEGIN
     SELECT cantidad INTO v_antes FROM inventario.existencia WHERE almacen_id = 1 AND producto_id = 1;
     SELECT count(*) INTO v_ventas_antes FROM inventario.venta;
     BEGIN
-        PERFORM inventario.sp_procesar_venta(1, ARRAY[1], ARRAY[9999]);
+        PERFORM inventario.sp_procesar_venta(1, '[{"producto_id": 1, "cantidad": 9999}]'::jsonb);
         RAISE NOTICE 'FALLO DE LA PRUEBA: la venta no fue rechazada';
     EXCEPTION WHEN OTHERS THEN
         RAISE NOTICE 'Excepción controlada (esperada): %', SQLERRM;
@@ -73,14 +73,14 @@ END $$;
 ROLLBACK;
 RESET ROLE;
 
---- Prueba del reporte de valoración
+--- Prueba 4: Admin ejecuta el reporte de valoración
 SET ROLE db_admin;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 4 | rol: db_admin | sp_reporte_valoracion_reabastecimiento(1, 10.0)'; END $$;
 
 SELECT * FROM inventario.sp_reporte_valoracion_reabastecimiento(1, 10.0);
 RESET ROLE;
 
---- transferencia de unidades (Fase 5 pendiente)
+--- Prueba 5: transferencia de unidades
 SET ROLE db_admin;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 5 | rol: db_admin | transferir 5 unidades de ELE-101 del Almacén 1 al Almacén 2'; END $$;
 
@@ -100,7 +100,7 @@ WHERE transferencia_id = (SELECT max(transferencia_id) FROM inventario.transfere
 ORDER BY movimiento_id;   -- esperado: 1 SALIDA en el Almacén 1 y 1 ENTRADA en el Almacén 2
 RESET ROLE;
 
---- transferencia de unidades excedidad (Fase 5 pendiente)
+--- Prueba 6: transferencia de unidades excedidas en stock
 SET ROLE db_admin;
 DO $$ BEGIN RAISE NOTICE '>>> PRUEBA 6 | rol: db_admin | transferir 5000 unidades de ELE-101 del Almacén 1 al 2 (excede el stock)'; END $$;
 
